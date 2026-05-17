@@ -1,0 +1,928 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>郑和下西洋 - 大航海时代的先驱</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --region-color: #e74c3c;
+        }
+
+        body {
+            font-family: 'Microsoft YaHei', 'PingFang SC', sans-serif;
+            background: linear-gradient(135deg, #0c1821 0%, #1a365d 50%, #2c5282 100%);
+            min-height: 100vh;
+            overflow: hidden;
+        }
+
+        .container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        #map {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        #regionInfo {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 10;
+            animation: fadeIn 0.5s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateX(-50%) translateY(-10px); }
+            to { opacity: 1; transform: translateX(-50%) translateY(0); }
+        }
+
+        .story-panel {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: rgba(20, 30, 50, 0.95);
+            backdrop-filter: blur(10px);
+            padding: 20px;
+            z-index: 10;
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .story-header {
+            text-align: center;
+            margin-bottom: 15px;
+        }
+
+        .story-header h1 {
+            color: #63b3ed;
+            font-size: 28px;
+            margin-bottom: 5px;
+            text-shadow: 0 2px 10px rgba(99, 179, 237, 0.3);
+        }
+
+        .subtitle {
+            color: #a0aec0;
+            font-size: 14px;
+        }
+
+        .story-timeline {
+            position: relative;
+            margin-bottom: 15px;
+        }
+
+        .timeline-progress {
+            position: absolute;
+            top: 50%;
+            left: 0;
+            height: 3px;
+            background: linear-gradient(90deg, #e74c3c, #c0392b);
+            transform: translateY(-50%);
+            transition: width 0.5s ease, background 0.5s ease;
+            z-index: 1;
+            border-radius: 2px;
+        }
+
+        .timeline-dots {
+            display: flex;
+            justify-content: center;
+            gap: 30px;
+            position: relative;
+            z-index: 2;
+        }
+
+        .dot {
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: #4a5568;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            border: 2px solid transparent;
+            position: relative;
+        }
+
+        .dot:hover {
+            transform: scale(1.3);
+            background: #718096;
+        }
+
+        .dot.active {
+            transform: scale(1.3);
+            background: #e74c3c;
+            border-color: #e74c3c;
+            box-shadow: 0 0 15px rgba(231, 76, 60, 0.6);
+        }
+
+        .dot::after {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 6px;
+            height: 6px;
+            background: white;
+            border-radius: 50%;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .dot.active::after {
+            opacity: 1;
+        }
+
+        .story-content {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 12px;
+            padding: 18px;
+            min-height: 150px;
+            max-height: 180px;
+            overflow-y: auto;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .story-content::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .story-content::-webkit-scrollbar-track {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 3px;
+        }
+
+        .story-content::-webkit-scrollbar-thumb {
+            background: rgba(99, 179, 237, 0.5);
+            border-radius: 3px;
+        }
+
+        .chapter-title {
+            font-size: 18px;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-weight: bold;
+        }
+
+        .chapter-title span {
+            width: 4px;
+            height: 22px;
+            border-radius: 2px;
+        }
+
+        .chapter-subtitle {
+            color: #a0aec0;
+            font-size: 13px;
+            margin-bottom: 10px;
+            font-style: italic;
+        }
+
+        .chapter-content {
+            color: #e2e8f0;
+            font-size: 14px;
+            line-height: 1.7;
+            margin-bottom: 12px;
+        }
+
+        .chapter-details {
+            color: #a0aec0;
+            font-size: 13px;
+            line-height: 1.6;
+            padding-left: 15px;
+            border-left: 3px solid var(--region-color);
+            background: rgba(255, 255, 255, 0.03);
+            padding: 10px 12px;
+            border-radius: 0 8px 8px 0;
+        }
+
+        .chapter-image {
+            float: right;
+            width: 140px;
+            height: 100px;
+            object-fit: cover;
+            border-radius: 8px;
+            margin-left: 15px;
+            margin-bottom: 8px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .navigation {
+            display: flex;
+            justify-content: center;
+            gap: 25px;
+            margin-top: 18px;
+        }
+
+        .navigation button {
+            padding: 12px 35px;
+            background: linear-gradient(135deg, #e74c3c, #c0392b);
+            border: none;
+            border-radius: 28px;
+            color: #fff;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-size: 14px;
+            box-shadow: 0 4px 15px rgba(231, 76, 60, 0.3);
+        }
+
+        .navigation button:hover:not(:disabled) {
+            transform: translateY(-3px);
+            box-shadow: 0 6px 20px rgba(231, 76, 60, 0.4);
+        }
+
+        .navigation button:active:not(:disabled) {
+            transform: translateY(-1px);
+        }
+
+        .navigation button:disabled {
+            background: #4a5568;
+            cursor: not-allowed;
+            color: #a0aec0;
+            box-shadow: none;
+        }
+
+        .layer-control {
+            position: absolute;
+            top: 80px;
+            right: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            z-index: 10;
+        }
+
+        .layer-btn {
+            padding: 12px 22px;
+            background: rgba(20, 30, 50, 0.92);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            border-radius: 10px;
+            color: #e2e8f0;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-size: 13px;
+            backdrop-filter: blur(10px);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .layer-btn::before {
+            content: '';
+            width: 10px;
+            height: 10px;
+            border-radius: 2px;
+            background: #63b3ed;
+        }
+
+        .layer-btn:hover {
+            background: rgba(66, 153, 225, 0.2);
+            border-color: #4299e1;
+            transform: translateX(-3px);
+        }
+
+        .layer-btn.active {
+            background: linear-gradient(135deg, rgba(66, 153, 225, 0.3), rgba(49, 130, 206, 0.3));
+            border-color: #4299e1;
+            color: #63b3ed;
+        }
+
+        .legend {
+            position: absolute;
+            top: 80px;
+            left: 20px;
+            background: rgba(20, 30, 50, 0.92);
+            border-radius: 12px;
+            padding: 18px;
+            z-index: 10;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .legend h3 {
+            color: #e74c3c;
+            font-size: 14px;
+            margin-bottom: 12px;
+            font-weight: bold;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            color: #e2e8f0;
+            font-size: 12px;
+            margin-bottom: 8px;
+        }
+
+        .legend-icon {
+            width: 12px;
+            height: 12px;
+            border-radius: 2px;
+        }
+
+        .route-icon {
+            background: linear-gradient(90deg, #e74c3c, #27ae60);
+        }
+
+        .city-icon {
+            background: #e74c3c;
+            border-radius: 50%;
+            border: 2px solid #fff;
+        }
+
+        .goods-icon {
+            background: #9b59b6;
+            border-radius: 50%;
+            border: 2px solid #fff;
+        }
+
+        .region-icon {
+            background: rgba(231, 76, 60, 0.3);
+            border: 2px dashed #e74c3c;
+            border-radius: 50%;
+        }
+
+        .region-china { color: #e74c3c; }
+        .region-southeast { color: #27ae60; }
+        .region-india { color: #9b59b6; }
+        .region-middleeast { color: #f39c12; }
+        .region-africa { color: #1abc9c; }
+
+        .map-overlay {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            z-index: 5;
+            pointer-events: none;
+        }
+
+        .map-overlay h2 {
+            color: #63b3ed;
+            font-size: 36px;
+            text-shadow: 0 0 20px rgba(99, 179, 237, 0.8);
+            animation: pulse 2s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.05); opacity: 0.8; }
+        }
+
+        .leaflet-popup-content {
+            background: rgba(20, 30, 50, 0.95) !important;
+            color: #e2e8f0 !important;
+            border-radius: 10px !important;
+            padding: 15px !important;
+            min-width: 220px;
+        }
+
+        .leaflet-popup-tip {
+            background: rgba(20, 30, 50, 0.95) !important;
+        }
+
+        .leaflet-popup-content h4 {
+            color: #63b3ed;
+            margin-bottom: 8px;
+            font-size: 15px;
+        }
+
+        .leaflet-popup-content p {
+            font-size: 12px;
+            margin: 6px 0;
+            line-height: 1.5;
+        }
+
+        .pulse-marker {
+            animation: pulseMarker 1s ease-in-out infinite;
+        }
+
+        @keyframes pulseMarker {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.2); }
+        }
+
+        .animated-route {
+            stroke-dasharray: 10, 5;
+            animation: dash 20s linear infinite;
+        }
+
+        @keyframes dash {
+            to { stroke-dashoffset: -1000; }
+        }
+
+        @media (max-width: 768px) {
+            .story-panel {
+                padding: 15px;
+            }
+
+            .story-header h1 {
+                font-size: 22px;
+            }
+
+            .chapter-image {
+                width: 100px;
+                height: 70px;
+            }
+
+            .story-content {
+                min-height: 130px;
+                max-height: 160px;
+            }
+
+            .layer-control {
+                top: auto;
+                bottom: 220px;
+                right: 10px;
+            }
+
+            .legend {
+                top: auto;
+                bottom: 220px;
+                left: 10px;
+                padding: 12px;
+            }
+
+            .legend-item {
+                font-size: 11px;
+            }
+
+            .navigation button {
+                padding: 10px 25px;
+                font-size: 13px;
+            }
+
+            #regionInfo {
+                top: 10px;
+                font-size: 13px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div id="map"></div>
+
+        <div class="story-panel">
+            <div class="story-header">
+                <h1>郑和下西洋</h1>
+                <p class="subtitle">大航海时代的先驱（1405-1433）</p>
+            </div>
+
+            <div class="story-timeline">
+                <div class="timeline-progress" id="timelineProgress"></div>
+                <div class="timeline-dots">
+                    <span class="dot active" data-chapter="0"></span>
+                    <span class="dot" data-chapter="1"></span>
+                    <span class="dot" data-chapter="2"></span>
+                    <span class="dot" data-chapter="3"></span>
+                    <span class="dot" data-chapter="4"></span>
+                </div>
+            </div>
+
+            <div class="story-content" id="storyContent">
+            </div>
+
+            <div class="navigation">
+                <button id="prevBtn" disabled>上一章</button>
+                <button id="nextBtn">下一章</button>
+            </div>
+        </div>
+
+        <div class="layer-control">
+            <button class="layer-btn active" data-layer="route">商路</button>
+            <button class="layer-btn" data-layer="cities">城市</button>
+            <button class="layer-btn" data-layer="goods">商品</button>
+        </div>
+
+        <div class="legend" id="legend">
+            <h3>图例</h3>
+            <div class="legend-item"><span class="legend-icon route-icon"></span> 航行路线</div>
+            <div class="legend-item"><span class="legend-icon city-icon"></span> 重要城市</div>
+            <div class="legend-item"><span class="legend-icon goods-icon"></span> 特色商品</div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        const map = L.map('map').setView([15, 110], 4);
+
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap contributors, © CARTO'
+        }).addTo(map);
+
+        const regionColors = {
+            'china': { primary: '#e74c3c', secondary: '#c0392b', name: '中国' },
+            'southeast': { primary: '#27ae60', secondary: '#1e8449', name: '东南亚' },
+            'india': { primary: '#9b59b6', secondary: '#8e44ad', name: '印度次大陆' },
+            'middleeast': { primary: '#f39c12', secondary: '#d68910', name: '中东' },
+            'africa': { primary: '#1abc9c', secondary: '#16a085', name: '非洲' }
+        };
+
+        const routePoints = [
+            [32.0603, 118.7969],
+            [23.1291, 113.2644],
+            [22.3193, 114.1694],
+            [18.7669, 109.8907],
+            [16.0739, 112.2071],
+            [13.7563, 100.5018],
+            [1.3521, 103.8198],
+            [6.9271, 79.8612],
+            [12.9716, 77.5946],
+            [11.5560, 72.6378],
+            [-6.1667, 39.2667],
+        ];
+
+        const locations = [
+            { name: '南京', lat: 32.0603, lng: 118.7969, period: '明朝', region: 'china', 
+              description: '宝船建造地，船队出发地', 
+              details: '龙江船厂是明朝最大的造船基地，拥有数千名工匠。' },
+            { name: '福州', lat: 23.1291, lng: 113.2644, period: '明朝', region: 'china', 
+              description: '长乐太平港，船队驻泊地', 
+              details: '船队在此集结休整，补充淡水和给养。' },
+            { name: '占城', lat: 16.0739, lng: 112.2071, period: '15世纪', region: 'southeast', 
+              description: '越南南部，重要贸易港口', 
+              details: '占城国盛产香料和象牙。' },
+            { name: '暹罗', lat: 13.7563, lng: 100.5018, period: '15世纪', region: 'southeast', 
+              description: '泰国，盛产香料和大象', 
+              details: '暹罗是中南半岛强国。' },
+            { name: '马六甲', lat: 1.3521, lng: 103.8198, period: '15世纪', region: 'southeast', 
+              description: '马来半岛重要港口', 
+              details: '马六甲海峡是连接印度洋和太平洋的咽喉要道。' },
+            { name: '斯里兰卡', lat: 6.9271, lng: 79.8612, period: '15世纪', region: 'india', 
+              description: '印度洋珍珠，盛产宝石', 
+              details: '斯里兰卡以出产红宝石、蓝宝石闻名。' },
+            { name: '卡利卡特', lat: 12.9716, lng: 77.5946, period: '15世纪', region: 'india', 
+              description: '印度重要贸易城市', 
+              details: '卡利卡特是马拉巴尔海岸的贸易中心。' },
+            { name: '古里', lat: 11.5560, lng: 72.6378, period: '15世纪', region: 'india', 
+              description: '印度西海岸贸易中心', 
+              details: '郑和曾在此立碑纪念。' },
+            { name: '桑给巴尔', lat: -6.1667, lng: 39.2667, period: '15世纪', region: 'africa', 
+              description: '非洲东海岸重要港口', 
+              details: '桑给巴尔是非洲与阿拉伯贸易的重要枢纽。' },
+            { name: '忽鲁谟斯', lat: 27.1500, lng: 56.3333, period: '15世纪', region: 'middleeast', 
+              description: '波斯湾重要贸易港', 
+              details: '波斯湾的珍珠产地。' },
+        ];
+
+        const goods = [
+            { name: '瓷器', lat: 32.0603, lng: 118.7969, origin: '中国', region: 'china', 
+              description: '精美的青花瓷远销海外', 
+              details: '明代青花瓷工艺达到巅峰' },
+            { name: '丝绸', lat: 32.0603, lng: 118.7969, origin: '中国', region: 'china', 
+              description: '中国特产，皇室贡品', 
+              details: '苏州、杭州的丝绸质地细腻' },
+            { name: '茶叶', lat: 23.1291, lng: 113.2644, origin: '中国', region: 'china', 
+              description: '福建名茶，深受欢迎', 
+              details: '武夷岩茶、安溪铁观音远销海外' },
+            { name: '香料', lat: 1.3521, lng: 103.8198, origin: '马六甲', region: 'southeast', 
+              description: '胡椒、丁香等珍贵香料', 
+              details: '南洋香料是欧洲贵族的奢侈品' },
+            { name: '象牙', lat: -6.1667, lng: 39.2667, origin: '非洲', region: 'africa', 
+              description: '非洲象牙工艺品', 
+              details: '非洲象牙质地优良' },
+            { name: '宝石', lat: 6.9271, lng: 79.8612, origin: '斯里兰卡', region: 'india', 
+              description: '红宝石、蓝宝石', 
+              details: '斯里兰卡被誉为"宝石岛"' },
+            { name: '珍珠', lat: 27.1500, lng: 56.3333, origin: '波斯湾', region: 'middleeast', 
+              description: '优质珍珠产地', 
+              details: '波斯湾珍珠以圆润光泽著称' },
+            { name: '苏木', lat: 13.7563, lng: 100.5018, origin: '暹罗', region: 'southeast', 
+              description: '名贵木材，用于染色', 
+              details: '苏木心材可提取红色染料' },
+        ];
+
+        const chapters = [
+            {
+                id: 0,
+                title: '第一章：龙江船厂',
+                subtitle: '南京 - 宝船诞生之地',
+                content: '1405年，明成祖朱棣命令郑和率领庞大船队出使西洋。在南京龙江船厂，数百艘宝船正在紧张建造中。最大的宝船长约140米，宽约57米，是当时世界上最大的木质帆船。船队共有27800多名船员。',
+                details: '龙江船厂位于南京下关，是明朝规模最大的官办造船厂。船厂拥有巨大的船坞和先进的造船技术，能够建造容纳千人以上的巨型宝船。',
+                image: 'https://picsum.photos/id/366/300/200',
+                center: [32.0603, 118.7969],
+                zoom: 11,
+                highlightCity: '南京',
+                region: 'china'
+            },
+            {
+                id: 1,
+                title: '第二章：扬帆起航',
+                subtitle: '福州 - 远征的起点',
+                content: '船队从南京出发，沿长江而下，在福建长乐太平港集结休整。1405年7月11日，郑和率领船队正式扬帆出海。这支庞大的舰队包括62艘宝船和200多艘辅助船只。',
+                details: '长乐太平港是天然良港，水深港阔，适合大型船队停泊。船队在此停留数月，等待冬季季风，船员们进行最后的训练和物资准备。',
+                image: 'https://picsum.photos/id/1011/300/200',
+                center: [23.1291, 113.2644],
+                zoom: 8,
+                highlightCity: '福州',
+                region: 'china'
+            },
+            {
+                id: 2,
+                title: '第三章：南洋诸国',
+                subtitle: '马六甲 - 香料之路的枢纽',
+                content: '船队首先到达占城，受到当地国王的热烈欢迎。随后继续南下，访问了暹罗、满剌加等地。郑和船队所到之处，都以和平友好的方式进行贸易和交流。',
+                details: '南洋地区物产丰富，盛产香料、珠宝和热带水果。郑和船队与当地建立了朝贡贸易关系，中国的丝绸和瓷器换取当地的特产。',
+                image: 'https://picsum.photos/id/1036/300/200',
+                center: [12, 105],
+                zoom: 5,
+                highlightCity: '马六甲',
+                region: 'southeast'
+            },
+            {
+                id: 3,
+                title: '第四章：印度洋之旅',
+                subtitle: '卡利卡特 - 东西方的交汇',
+                content: '穿越马六甲海峡后，船队进入印度洋。他们访问了锡兰、古里等国。在古里，郑和立碑纪念，并建立了贸易中转站。这里是东西方贸易的重要交汇点。',
+                details: '印度洋沿岸是古代海上贸易的核心区域。卡利卡特作为马拉巴尔海岸的门户，吸引了来自阿拉伯、波斯和欧洲的商人。',
+                image: 'https://picsum.photos/id/1039/300/200',
+                center: [10, 75],
+                zoom: 5,
+                highlightCity: '卡利卡特',
+                region: 'india'
+            },
+            {
+                id: 4,
+                title: '第五章：非洲之角',
+                subtitle: '桑给巴尔 - 遥远的彼岸',
+                content: '郑和船队继续向西航行，到达了非洲东海岸的桑给巴尔等地。这是中国船队首次到达非洲，他们与当地居民进行贸易，带回了长颈鹿、斑马、狮子等珍禽异兽。',
+                details: '非洲东海岸有着独特的文明和丰富的资源。桑给巴尔是阿拉伯人建立的贸易城市，连接着非洲内陆与外部世界。',
+                image: 'https://picsum.photos/id/1051/300/200',
+                center: [-5, 45],
+                zoom: 5,
+                highlightCity: '桑给巴尔',
+                region: 'africa'
+            }
+        ];
+
+        let routeLayer = L.layerGroup();
+        let locationLayer = L.layerGroup();
+        let goodsLayer = L.layerGroup();
+        let regionLayer = L.layerGroup();
+
+        function drawRoute() {
+            const colors = ['#e74c3c', '#e74c3c', '#e74c3c', '#e74c3c', 
+                           '#27ae60', '#27ae60', '#27ae60', 
+                           '#9b59b6', '#9b59b6', '#9b59b6', 
+                           '#1abc9c'];
+
+            for (let i = 0; i < routePoints.length - 1; i++) {
+                L.polyline([routePoints[i], routePoints[i + 1]], {
+                    color: colors[i],
+                    weight: 4,
+                    opacity: 0.8,
+                    dashArray: i === routePoints.length - 2 ? '15,10' : '10,5'
+                }).addTo(routeLayer);
+            }
+        }
+
+        drawRoute();
+
+        function drawRegions() {
+            L.circle([30, 115], { radius: 1500000, color: '#e74c3c', fillColor: '#e74c3c', fillOpacity: 0.1, weight: 2 }).addTo(regionLayer);
+            L.circle([5, 105], { radius: 1000000, color: '#27ae60', fillColor: '#27ae60', fillOpacity: 0.1, weight: 2 }).addTo(regionLayer);
+            L.circle([15, 75], { radius: 1200000, color: '#9b59b6', fillColor: '#9b59b6', fillOpacity: 0.1, weight: 2 }).addTo(regionLayer);
+            L.circle([-5, 40], { radius: 1000000, color: '#1abc9c', fillColor: '#1abc9c', fillOpacity: 0.1, weight: 2 }).addTo(regionLayer);
+        }
+
+        drawRegions();
+
+        locations.forEach(location => {
+            const color = regionColors[location.region];
+            const marker = L.circleMarker([location.lat, location.lng], {
+                radius: 10,
+                fillColor: color.primary,
+                color: '#fff',
+                weight: 2,
+                opacity: 1,
+                fillOpacity: 0.8
+            }).addTo(locationLayer);
+
+            marker.bindPopup(`<h4 style="color: ${color.primary}">${location.name}</h4>
+                             <p><strong>时期：</strong>${location.period}</p>
+                             <p><strong>地区：</strong>${color.name}</p>
+                             <p>${location.description}</p>
+                             <p style="font-size:11px; color:#a0aec0; margin-top:5px;">${location.details}</p>`);
+        });
+
+        goods.forEach(good => {
+            const color = regionColors[good.region];
+            const marker = L.marker([good.lat, good.lng], {
+                icon: L.divIcon({
+                    className: 'goods-marker',
+                    html: `<div style="background: ${color.primary}; width: 14px; height: 14px; border-radius: 50%; border: 2px solid #fff;"></div>`,
+                    iconSize: [18, 18]
+                })
+            }).addTo(goodsLayer);
+
+            marker.bindPopup(`<h4 style="color: ${color.primary}">${good.name}</h4>
+                             <p><strong>产地：</strong>${good.origin}</p>
+                             <p>${good.description}</p>
+                             <p style="font-size:11px; color:#a0aec0; margin-top:5px;">${good.details}</p>`);
+        });
+
+        routeLayer.addTo(map);
+
+        let currentChapter = 0;
+
+        function updateStoryContent(chapterIndex) {
+            const chapter = chapters[chapterIndex];
+            const regionColor = regionColors[chapter.region];
+
+            document.documentElement.style.setProperty('--region-color', regionColor.primary);
+
+            const content = `
+                <h3 class="chapter-title" style="color: ${regionColor.primary}">
+                    <span style="background: ${regionColor.primary}"></span>${chapter.title}
+                </h3>
+                <p class="chapter-subtitle">📍 ${chapter.subtitle}</p>
+                <p class="chapter-content">
+                    <img src="${chapter.image}" class="chapter-image" alt="${chapter.title}" 
+                         onerror="this.src='https://via.placeholder.com/120x80?text=Image';">
+                    ${chapter.content}
+                </p>
+                <p class="chapter-details">💡 ${chapter.details}</p>
+            `;
+            document.getElementById('storyContent').innerHTML = content;
+
+            document.querySelectorAll('.dot').forEach((dot, index) => {
+                dot.classList.toggle('active', index === chapterIndex);
+                if (index === chapterIndex) {
+                    dot.style.background = regionColor.primary;
+                    dot.style.borderColor = regionColor.primary;
+                    dot.style.boxShadow = `0 0 10px ${regionColor.primary}`;
+                } else {
+                    dot.style.background = '#4a5568';
+                    dot.style.borderColor = 'transparent';
+                    dot.style.boxShadow = 'none';
+                }
+            });
+
+            document.getElementById('timelineProgress').style.background = `linear-gradient(90deg, ${regionColor.primary}, ${regionColor.secondary})`;
+            document.getElementById('timelineProgress').style.width = `${((chapterIndex + 1) / chapters.length) * 100}%`;
+
+            document.getElementById('prevBtn').disabled = chapterIndex === 0;
+            document.getElementById('nextBtn').disabled = chapterIndex === chapters.length - 1;
+
+            const navBtn = document.querySelectorAll('.navigation button:not(:disabled)');
+            navBtn.forEach(btn => {
+                btn.style.background = `linear-gradient(135deg, ${regionColor.primary}, ${regionColor.secondary})`;
+            });
+
+            document.querySelector('.legend h3').style.color = regionColor.primary;
+
+            map.flyTo(chapter.center, chapter.zoom, {
+                duration: 1.5,
+                easeLinearity: 0.25
+            });
+
+            if (chapter.highlightCity) {
+                const location = locations.find(l => l.name === chapter.highlightCity);
+                if (location) {
+                    setTimeout(() => {
+                        map.eachLayer(layer => {
+                            if (layer instanceof L.CircleMarker) {
+                                const latlng = layer.getLatLng();
+                                if (latlng.lat === location.lat && latlng.lng === location.lng) {
+                                    layer.openPopup();
+                                    layer.setStyle({
+                                        radius: 15,
+                                        fillOpacity: 1
+                                    });
+                                    setTimeout(() => {
+                                        layer.setStyle({ radius: 10, fillOpacity: 0.8 });
+                                    }, 1000);
+                                }
+                            }
+                        });
+                    }, 1600);
+                }
+            }
+
+            updateRegionInfo(chapter.region);
+        }
+
+        function updateRegionInfo(region) {
+            const regionData = regionColors[region];
+            const regionInfo = document.getElementById('regionInfo');
+            if (regionInfo) {
+                regionInfo.innerHTML = `
+                    <div style="background: ${regionData.primary}; padding: 8px 12px; border-radius: 8px;">
+                        <span style="color: white; font-weight: bold;">📍 ${regionData.name}</span>
+                    </div>
+                `;
+            } else {
+                const infoDiv = document.createElement('div');
+                infoDiv.id = 'regionInfo';
+                infoDiv.style.position = 'absolute';
+                infoDiv.style.top = '20px';
+                infoDiv.style.left = '50%';
+                infoDiv.style.transform = 'translateX(-50%)';
+                infoDiv.style.zIndex = '10';
+                infoDiv.innerHTML = `
+                    <div style="background: ${regionData.primary}; padding: 8px 12px; border-radius: 8px;">
+                        <span style="color: white; font-weight: bold;">📍 ${regionData.name}</span>
+                    </div>
+                `;
+                document.querySelector('.container').appendChild(infoDiv);
+            }
+        }
+
+        document.getElementById('nextBtn').addEventListener('click', () => {
+            if (currentChapter < chapters.length - 1) {
+                currentChapter++;
+                updateStoryContent(currentChapter);
+            }
+        });
+
+        document.getElementById('prevBtn').addEventListener('click', () => {
+            if (currentChapter > 0) {
+                currentChapter--;
+                updateStoryContent(currentChapter);
+            }
+        });
+
+        document.querySelectorAll('.dot').forEach((dot, index) => {
+            dot.addEventListener('click', () => {
+                currentChapter = index;
+                updateStoryContent(currentChapter);
+            });
+        });
+
+        document.querySelectorAll('.layer-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const layerName = btn.dataset.layer;
+                document.querySelectorAll('.layer-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+
+                map.removeLayer(routeLayer);
+                map.removeLayer(locationLayer);
+                map.removeLayer(goodsLayer);
+                map.removeLayer(regionLayer);
+
+                if (layerName === 'route') {
+                    routeLayer.addTo(map);
+                    regionLayer.addTo(map);
+                } else if (layerName === 'cities') {
+                    locationLayer.addTo(map);
+                    regionLayer.addTo(map);
+                } else if (layerName === 'goods') {
+                    goodsLayer.addTo(map);
+                    regionLayer.addTo(map);
+                }
+            });
+        });
+
+        updateStoryContent(0);
+
+        function animateRoute() {
+            let i = 0;
+            const animatedLine = L.polyline([routePoints[0]], {
+                color: '#e74c3c',
+                weight: 6,
+                opacity: 0.9
+            }).addTo(map);
+
+            const colors = ['#e74c3c', '#e74c3c', '#e74c3c', '#e74c3c', 
+                           '#27ae60', '#27ae60', '#27ae60', 
+                           '#9b59b6', '#9b59b6', '#9b59b6', 
+                           '#1abc9c'];
+
+            const interval = setInterval(() => {
+                if (i < routePoints.length - 1) {
+                    animatedLine.addLatLng(routePoints[i + 1]);
+                    animatedLine.setStyle({ color: colors[i + 1] });
+                    i++;
+                } else {
+                    clearInterval(interval);
+                    setTimeout(() => {
+                        map.removeLayer(animatedLine);
+                    }, 2000);
+                }
+            }, 600);
+        }
+
+        setTimeout(animateRoute, 2000);
+    </script>
+</body>
+</html>
